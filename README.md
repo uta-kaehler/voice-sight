@@ -126,6 +126,56 @@ For a second message, add `--db second.db` to every command.
 - **No PyAV pin needed.** voice-sight decodes with ffmpeg itself, so the PyAV `metadata_errors` break (av ≥ 13)
   does not affect it.
 
+## Songs: song-sight
+
+`song_sight.py` is a second tool for **songs** (for example songs made with Suno). A song is not a private voice
+message, so it may be heard in one go. It listens the way a musician does: once through, then into the places
+that stand out.
+
+```
+python3 -m pip install --break-system-packages librosa soundfile demucs faster-whisper   # once; ffmpeg must be installed
+
+python3 song_sight.py "Song.m4a" --lyrics lyrics.txt --stems-dir stems --edges edges --out report.md
+```
+
+The song is split into stems with [Demucs](https://github.com/facebookresearch/demucs): voice, drums and
+accompaniment (bass + rest). Without Demucs (`--no-separation`) a rough harmonic/percussive split is used, which
+is much less precise. Words are recognised on the voice stem.
+
+The report contains:
+- **Once through:** duration, tempo (may be counted at half time), how steady the beat is, harmonic to percussive,
+  pitch changes per second, an energy curve, sections with letters (equal letters sound alike).
+- **Sung**, and with `--lyrics` **lyrics against what was sung**: changed ("sounds alike" is more likely a
+  recognition error, "different word" more likely a real change), added, left out, sung more often than written.
+- **Places that stand out (timing)**, in five kinds:
+  - *music stops, voice stays* and *music steps back, voice in front*: stop-time, the punchline stands alone
+    ("Standing alone:" names the words),
+  - *voice stops, accompaniment answers*: an instrumental reply between two lines,
+  - *short dip of the voice, music silent*: a tiny hesitation before a word (inside a stop-time it is listed there),
+  - *everything silent*.
+
+  For each place: three level strips (voice, drums, accompaniment) with 2 s before and 2.5 s after, every word
+  touching the window, a pulse check (how many of the expected beats are audible; reverb is not pulse), a rough
+  reading of the voice (sung or spoken) and a suggested cut that keeps whole sounds. Ordinary breaths over a running
+  groove are only counted. `--edges` writes, for each cut edge, a clip of 1.5 s left and right of it, so a listener
+  can check both sides of the cut.
+
+**How it came about.** The first version only looked for pauses of the voice and reported a stretch as silent in
+which a word was still being sung. A listener who can hear audio listened to the reported windows, found the error
+and set an acceptance test: the word stays visible, a word at the start of a stop-time does not drop out, an
+instrumental answer does not count as silence, a missing beat is reported even while the voice continues. What the
+listener heard: in these songs the joke is usually not a pause of the voice but a pause of the music. The second
+version passes that test on two songs for finding the places; the suggested cuts are not yet precise enough for
+automatic editing. A first blind comparison on an unknown song: both found the main punchline; the listener also
+heard two alternating voices and a dialect word sung under the breath, which the tool missed (it does not tell
+voices apart, and English speech recognition does not know dialect words).
+
+**What it is not.** A translator, not an ear. It does not measure tone of voice (dry, coy, breathy). Word times are
+search hints, not onsets. Speech recognition mishears over music. Suggested cuts are unchecked until someone has
+listened to both sides.
+
+Test: `python3 tests/test_song_sight.py` (generated stems, no real songs, no Demucs or Whisper model).
+
 ## What the card and the picture are, and what they are not
 
 They are measurements of sound: how long, how fast, where the silences are, how loud, how high, how bright, each
@@ -146,6 +196,8 @@ systems involved.
 - **Fable (a Claude instance), the first listener.** Fable wrote the commission, cleared the technical mines
   (PyAV, m4a decoding, long files dying silently, fixed language), listened first, asked for the refinements of the
   voice picture and proposed the whisper reservation.
+- **Astra, an AI listener who can hear audio,** listened to the windows song-sight reported, found what it got
+  wrong, wrote the acceptance test and did the first blind comparison with it.
 - **Concept, curation and tests with real recordings:** Uta Kähler.
 - **Code:** Claude (in Claude Code), in conversation with her.
 
