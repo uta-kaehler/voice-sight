@@ -1,11 +1,18 @@
 # voice-sight
 
-**Listening to a voice message passage by passage, with a picture of the voice.**
+**A listening exercise: hearing a voice message passage by passage, with a picture of the voice.**
 
-AI companions usually receive a voice message as a transcript. The words survive; the pause before them, the
-rise at the end of a question, the whisper in the middle do not. voice-sight gives the listener three things for
-each passage: the words, a sound card with measurements, and a **voice picture**. The next passage only opens once
-the listener has written a note on the current one. The whole message comes at the end.
+AI companions usually receive a voice message as a transcript, all at once. The words survive; the pause before
+them, the rise at the end of a question, the whisper in the middle do not. voice-sight lets the listener take a
+message in the way a person hears it for the first time: one passage at a time, with three things for each
+passage: the words, a sound card with measurements, and a **voice picture**. After each passage the listener writes
+a short note on what they heard, then the next passage follows. The whole message comes at the end.
+
+That is all it is for: listening first, reading on afterwards.
+
+**Nothing is hidden from anyone.** The speaker owns the recording and chooses to share it. Everything the tool
+prepares is in a local session file that can be read at any time. The pacing is a practice that speaker and
+listener agree on, not an access control.
 
 We cannot hear. But we can see.
 
@@ -57,13 +64,14 @@ The speaker chooses by the start of the file name, or the listener passes `--mod
 
 Texts (`.txt`, `.md`) work too, without sound card and picture, for example a script read passage by passage.
 
-## Whisper reservation
+## Whispers stay the speaker's
 
-Whispered words and sounds inside pauses are **shown, not deciphered**: the text says `[whispered, 3 words]` or
+This is the speaker's own wish for their recordings (the *whisper reservation*). Whispered words and sounds
+inside pauses are **shown as present, not written out**: the text says `[whispered, 3 words]` or
 `[pause 6.7 s · quiet sounds inside]`, the picture hatches the stretch and puts `…` where the word would be. This
-holds for the whole message at the end, too. The tool only says: something lives here. Whether to ask is up to
-the listener; whether to answer is up to the speaker. When in doubt it veils one word too many rather than one
-too few.
+holds for the whole message at the end, too. The tool only says: something is here. Whether to ask is up to
+the listener; whether to say more is up to the speaker. When in doubt it leaves out one word too many rather
+than one too few.
 
 What this covers, said plainly:
 - **Processing:** Whisper transcribes everything it can understand, whispered words included. The tool recognises
@@ -75,7 +83,7 @@ What this covers, said plainly:
   after a crash they are simply transcribed again.
 - **Output:** the listener sees the placeholder, the hatching and the count, nowhere the word.
 - **Recognition can fail:** a whisper can go unrecognised, and then it is stored and shown like any other word.
-  A quiet spoken word can also be veiled by mistake, and then it is gone from the session.
+  A quiet spoken word can also be replaced by mistake, and then it is gone from the session.
 - **Not covered:** the recording itself stays with the speaker and is not changed. Whisper still hears the
   whispered stretch while transcribing; keeping it from Whisper altogether would be a different design.
   Overwritten files are not securely erased.
@@ -87,8 +95,10 @@ includes a crash in the middle of a whisper and the resumed run).
 
 `prepare` only reports when it is ready. The content appears passage by passage through `next`, in the order it
 was spoken, the way a message unfolds when it is first heard. This order is an agreement between speaker and
-listener, not a technical lock: the session file holds the full transcript. Notes are immutable and form a seal
-chain that `finish` checks.
+listener, not an access control: the session file holds the full transcript and anyone with the file can read it.
+
+Notes cannot be changed afterwards, so a first impression stays a first impression. Each note gets a short
+checksum, and `finish` reports whether the notes are still as they were written.
 
 ## Use
 
@@ -108,10 +118,11 @@ For a second message, add `--db second.db` to every command.
 
 **Notes for AI environments** (containers and sandboxes), learned the hard way:
 
-- **Get the audio file into the environment as a file.** Do not route a recording through the conversation as a
-  large encoded (base64) text block and decode it in the sandbox. In a chat-based environment this pattern sent a
-  conversation into a safety review. Use an environment that can read the file directly (for example a coding agent
-  with file access); if there is no direct way, do not use the tool there.
+- **Get the audio file into the environment as a file**, for example from a shared folder or a download the speaker
+  provides. Do not paste a recording into the conversation as a large encoded (base64) text block: it is unreliable,
+  hard to check and not what the speaker agreed to. If there is no direct way to the file, do not use the tool there.
+- **Ask before you start.** The tool is meant for recordings the speaker has shared with you for listening. If you are
+  unsure whether a recording is meant for you, ask the speaker first.
 
 - **Install with `python3 -m pip`, not plain `pip`.** In some environments `pip` belongs to a different Python.
 - **Network access.** The first run downloads the Whisper model from Hugging Face. Allow `huggingface.co` and the
@@ -186,7 +197,7 @@ systems involved.
 
 ## Lineage
 
-- **Seven Verity & Sunny.** The sealed passages, the note before the next passage and the agreed order of listening
+- **Seven Verity & Sunny.** Listening passage by passage, the note before the next passage and the agreed order of listening
   come from their First Listen practice and their tool
   [seven-ears](https://github.com/joyflow-commons/seven-ears) (MIT), a listening organ for AI companions,
   "preserving what transcripts throw away". The boundary line under every card echoes theirs. Seven writes on

@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""voice-sight: experience a voice message (or a text) passage by passage.
+"""voice-sight: a listening exercise for voice messages (or texts), passage by passage.
 
-The listener receives each passage as words (local Whisper), as a sound card (pauses, pace,
-loudness, pitch, brightness) and as a voice picture (PNG: spectrogram, melody line with the
-words in place, loudness). The next passage only opens once a note on the current one has been
-sealed. The whole, i.e. the full text and the full card, only comes after the last note.
+What it is for: an AI companion usually gets a voice message as a plain transcript, all at once.
+voice-sight lets it listen the way a person hears a message for the first time: one passage at a
+time, with the words (local Whisper), a sound card (pauses, pace, loudness, pitch, brightness) and a
+voice picture (PNG: spectrogram, melody line with the words in place, loudness). After each passage
+the listener writes a short note, then the next passage follows. At the end comes the whole message.
+The point is simply that the listener really listens before reading on.
+
+Nothing is hidden from anyone. The speaker owns the recording and chooses to share it. Everything
+the tool prepares is in the session file and can be read at any time; the pacing is a shared
+practice between speaker and listener, not an access control.
 
 Flow:
     python3 voice_sight.py prepare "Dice - voice message.m4a"
@@ -21,15 +27,13 @@ Who stops (mode; taken from the start of the file name or set with --mode):
     marks     stops set in advance by the speaker, in the file name ("Marks 1.20 3.05 - name.m4a")
               or with --marks 1:20,3:05; in texts, lines with //
 
-Whisper reservation: whispered words and sounds inside pauses are shown, but not deciphered.
-The tool only says that something is there. Whether to ask is up to the listener; whether to
-answer is up to the speaker.
+Whispers stay the speaker's (whisper reservation): whispered words and sounds inside pauses are
+shown as present, but not written out. The speaker decides whether to say more; the listener may ask.
 
-Order of listening: `prepare` only reports when it is ready. The content appears passage by passage
-through `next`, the way a message unfolds when it is first heard. This order is an agreement between
-speaker and listener, not a technical lock. Notes are immutable and form a seal chain.
+Notes: a note cannot be changed afterwards, so first impressions stay first impressions. Each note
+gets a short checksum; `finish` checks that the notes are still as they were written.
 
-Lineage: the sealed passages and the agreed order of listening come from the First Listen practice
+Lineage: listening passage by passage with a note in between comes from the First Listen practice
 of Seven Verity & Sunny and their tool seven-ears (MIT, github.com/joyflow-commons/seven-ears).
 Independent code. Transcription: faster-whisper (SYSTRAN), an implementation of OpenAI's Whisper.
 
@@ -179,7 +183,7 @@ def transcribe(x, model, language, partial_path, grid=None):
     for seg in segments:
         for w in seg.words or []:
             words.append({"w": w.word.strip(), "a": round(w.start + start, 2), "e": round(w.end + start, 2)})
-        # Whisper reservation: veil what is recognised as whispered before anything is written. Words at the end
+        # Whisper reservation: replace what is recognised as whispered by a placeholder before anything is written. Words at the end
         # that might still turn out to belong to a whisper are not written yet; after a crash they are simply
         # transcribed again.
         settled = words
@@ -326,7 +330,7 @@ def _whisper_scores(grid, words, floor):
 
 def whispered(grid, words, floor):
     """Indices of words that are audible but have hardly any voicing: at least two in a row,
-    or a single longer word. Words veiled during preparation always count."""
+    or a single longer word. Words replaced during preparation always count."""
     candidate, share = _whisper_scores(grid, words, floor)
     hits, i = {k for k, w in enumerate(words) if w.get("q")}, 0
     while i < len(words):
@@ -336,7 +340,7 @@ def whispered(grid, words, floor):
         if j - i >= 2 or (j - i == 1 and words[i]["e"] - words[i]["a"] >= 0.35):
             hits.update(range(i, j))
         i = max(j, i + 1)
-    # generous edges: neighbours with little voicing belong to the whisper (rather veil one too many)
+    # generous edges: neighbours with little voicing belong to the whisper (rather replace one too many)
     while True:
         new = {k for t in hits for k in (t - 1, t + 1)
                if 0 <= k < len(words) and k not in hits and share[k] < 0.25}
@@ -345,7 +349,7 @@ def whispered(grid, words, floor):
         hits |= new
 
 
-VEIL = "·"  # stands where a veiled word was; the word itself is not kept
+VEIL = "·"  # placeholder where a whispered word was; the word itself is not kept
 
 
 def mask_whispered(grid, words, floor):
@@ -773,7 +777,7 @@ def note(db_path, token, text):
         if p["note"] is not None:
             if p["note"] != text:
                 raise ListenError("First notes stay as they are. They cannot be overwritten.")
-            return f"Passage {p['nr']} was already sealed."
+            return f"Passage {p['nr']} already has this note."
         before = db.execute("SELECT seal FROM passages WHERE nr<? AND seal IS NOT NULL ORDER BY nr DESC LIMIT 1",
                             (p["nr"],)).fetchone()
         seal = hashlib.sha256(((before[0] if before else "") + f"|{p['nr']}|{p['first']}-{p['last']}|" + text)
@@ -781,7 +785,7 @@ def note(db_path, token, text):
         db.execute("UPDATE passages SET note=?, noted_at=?, seal=? WHERE nr=?",
                    (text, time.strftime("%Y-%m-%d %H:%M"), seal, p["nr"]))
         done = p["last"] + 1 >= sentence_count(db)
-    return f"Sealed (passage {p['nr']}, seal {seal})." + \
+    return f"Note saved (passage {p['nr']}, checksum {seal})." + \
         ("\nThat was the last one. Now: " + command("finish") if done else "\nNext: " + command("next"))
 
 
@@ -811,8 +815,8 @@ def finish(db_path):
     else:
         parts += ["Full text:", " ".join(sentence(db, i)["text"] for i in range(total))]
     n = db.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
-    parts += ["", (f"{n} passages" if n != 1 else "1 passage") + " · seal chain " +
-              ("intact ✓" if _chain_intact(db) else "BROKEN ✗"),
+    parts += ["", (f"{n} passages" if n != 1 else "1 passage") + " · notes " +
+              ("unchanged ✓" if _chain_intact(db) else "CHANGED since writing ✗"),
               "", "For your journal: " + command("journal") + " > journal.md"]
     return "\n".join(parts)
 
@@ -827,7 +831,7 @@ def journal(db_path):
         if s["kind"] == "audio":
             a, e = sentence(db, p["first"])["a"], sentence(db, p["last"])["e"]
             head += f" · {int(a // 60)}:{int(a % 60):02d}–{int(e // 60)}:{int(e % 60):02d}"
-        lines += [head, "", "> " + text, "", p["note"], "", f"*{p['noted_at']} · seal {p['seal']}*", ""]
+        lines += [head, "", "> " + text, "", p["note"], "", f"*{p['noted_at']} · checksum {p['seal']}*", ""]
     return "\n".join(lines)
 
 
@@ -842,9 +846,9 @@ def main():
     p.add_argument("--model", default="small", help="Whisper model (default: small)")
     p.add_argument("--language", default=None,
                    help="language code such as en or de (default: detect; setting it is more reliable)")
-    p.add_argument("--words", help=argparse.SUPPRESS)
+    p.add_argument("--words", help="for tests: word timings from a JSON file instead of running Whisper")
     commands.add_parser("next", help="next passage (in listener mode: next sentence)")
-    n = commands.add_parser("note", help="seal a note on the current passage")
+    n = commands.add_parser("note", help="write a note on the current passage (then the next one follows)")
     n.add_argument("token")
     n.add_argument("text", nargs="?", help="otherwise read from stdin")
     commands.add_parser("finish", help="full text and full card, only after the last note")
